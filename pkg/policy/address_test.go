@@ -550,6 +550,32 @@ func TestParseOriginInvalid(t *testing.T) {
 // TestShouldAcceptOriginDomain verifies origin-domain rejection patterns, including
 // wildcards and case handling.
 func TestShouldAcceptOriginDomain(t *testing.T) {
+	// When AllowDomains is set, only listed origin domains are accepted.
+	allowOnly := &policy.Addressing{
+		Config: &config.Root{
+			SMTP: config.SMTP{
+				AllowDomains: []string{"cyblance.com"},
+			},
+		},
+	}
+	for _, tc := range []struct {
+		domain string
+		want   bool
+	}{
+		{domain: "cyblance.com", want: true},
+		{domain: "CYBLANCE.COM", want: true},
+		{domain: "company.com", want: false},
+		{domain: "gmail.com", want: false},
+		{domain: "example.com", want: false},
+	} {
+		t.Run("allow_"+tc.domain, func(t *testing.T) {
+			got := allowOnly.ShouldAcceptOriginDomain(tc.domain)
+			if got != tc.want {
+				t.Errorf("Got %v for %q, want: %v", got, tc.domain, tc.want)
+			}
+		})
+	}
+
 	// Patterns are matched against the lowercased input domain; config.Process() is
 	// responsible for lowercasing the pattern list itself.
 	ap := &policy.Addressing{

@@ -20,6 +20,7 @@ variables it supports:
     INBUCKET_SMTP_REJECTDOMAINS                             Domains to reject mail for
     INBUCKET_SMTP_REJECTORIGINDOMAINS                       Domains to reject mail from
     INBUCKET_SMTP_DEFAULTSTORE          true                Store all mail by default?
+    INBUCKET_SMTP_ALLOWDOMAINS                              Domains to allow mail from
     INBUCKET_SMTP_STOREDOMAINS                              Domains to store mail for
     INBUCKET_SMTP_DISCARDDOMAINS                            Domains to discard mail for
     INBUCKET_SMTP_TIMEOUT               300s                Idle network timeout
@@ -176,12 +177,33 @@ has no effect when false.
 - Values: Comma separated list of recipient domains
 - Example: `reject.com,gmail.com`
 
+### Allowed Origin Domain List
+
+`INBUCKET_SMTP_ALLOWDOMAINS`
+
+List of domains to allow mail from.  When this list is non-empty, Inbucket
+accepts mail only from these origin domains; all other origin domains are
+rejected.  Wildcards are supported (same rules as
+`INBUCKET_SMTP_REJECTORIGINDOMAINS`).
+
+When this list is empty, origin filtering falls back to
+`INBUCKET_SMTP_REJECTORIGINDOMAINS`.
+
+Enforcement takes place during evaluation of the `MAIL FROM` SMTP command, the
+origin domain is extracted from the address presented and compared against the
+list.  It does not take email headers into account.
+
+- Default: None
+- Values: Comma separated list of origin domains
+- Example: `cyblance.com,*.mysite.org`
+
 ### Rejected Origin Domain List
 
 `INBUCKET_SMTP_REJECTORIGINDOMAINS`
 
 List of domains to reject mail from.  This list is enforced regardless of the
-`INBUCKET_SMTP_DEFAULTACCEPT` value.
+`INBUCKET_SMTP_DEFAULTACCEPT` value.  It has no effect when
+`INBUCKET_SMTP_ALLOWDOMAINS` is configured.
 
 Enforcement takes place during evalation of the `MAIL FROM` SMTP command, the
 origin domain is extracted from the address presented and compared against the

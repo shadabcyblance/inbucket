@@ -27,6 +27,7 @@ type alias SmtpConfig =
     , defaultStore : Bool
     , storeDomains : Maybe (List String)
     , discardDomains : Maybe (List String)
+    , allowDomains : Maybe (List String)
     , rejectOriginDomains : Maybe (List String)
     }
 
@@ -71,6 +72,7 @@ smtpConfigDecoder =
         |> P.required "default-store" D.bool
         |> P.required "store-domains" (D.nullable (D.list D.string))
         |> P.required "discard-domains" (D.nullable (D.list D.string))
+        |> P.required "allow-domains" (D.nullable (D.list D.string))
         |> P.required "reject-origin-domains" (D.nullable (D.list D.string))
 
 
@@ -84,6 +86,7 @@ encodeSmtpConfig r =
         , ( "default-store", E.bool r.defaultStore )
         , ( "store-domains", maybe (E.list E.string) r.storeDomains )
         , ( "discard-domains", maybe (E.list E.string) r.discardDomains )
+        , ( "allow-domains", maybe (E.list E.string) r.allowDomains )
         , ( "reject-origin-domains", maybe (E.list E.string) r.rejectOriginDomains )
         ]
 

@@ -315,17 +315,22 @@ acceptPolicy config =
 
 originPolicy : ServerConfig -> String
 originPolicy config =
-    "Allow all domains"
-        ++ (case config.smtpConfig.rejectOriginDomains of
-                Nothing ->
-                    ""
+    case config.smtpConfig.allowDomains of
+        Just (domain :: rest) ->
+            "Deny all domains, except from: " ++ String.join ", " (domain :: rest)
 
-                Just [] ->
-                    ""
+        _ ->
+            "Allow all domains"
+                ++ (case config.smtpConfig.rejectOriginDomains of
+                        Nothing ->
+                            ""
 
-                Just domains ->
-                    ", except from: " ++ String.join ", " domains
-           )
+                        Just [] ->
+                            ""
+
+                        Just domains ->
+                            ", except from: " ++ String.join ", " domains
+                   )
 
 
 storePolicy : ServerConfig -> String

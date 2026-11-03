@@ -43,6 +43,7 @@ func RootStatus(w http.ResponseWriter, req *http.Request, ctx *web.Context) (err
 				DefaultStore:        root.SMTP.DefaultStore,
 				StoreDomains:        root.SMTP.StoreDomains,
 				DiscardDomains:      root.SMTP.DiscardDomains,
+				AllowDomains:        root.SMTP.AllowDomains,
 				RejectOriginDomains: root.SMTP.RejectOriginDomains,
 			},
 			StorageConfig: jsonStorageConfig{

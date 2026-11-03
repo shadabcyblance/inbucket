@@ -17,6 +17,7 @@ type jsonSMTPConfig struct {
 	DefaultStore        bool     `json:"default-store"`
 	StoreDomains        []string `json:"store-domains"`
 	DiscardDomains      []string `json:"discard-domains"`
+	AllowDomains        []string `json:"allow-domains"`
 	RejectOriginDomains []string `json:"reject-origin-domains"`
 }
 

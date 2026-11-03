@@ -4,6 +4,11 @@ $to = trim($_POST['to'] ?? '');
 $subject = trim($_POST['subject'] ?? '');
 $message = $_POST['message'] ?? '';
 
+$allowRaw = getenv('INBUCKET_SMTP_ALLOWDOMAINS') ?: 'cyblance.com';
+$allowDomains = array_values(array_filter(array_map('trim', explode(',', $allowRaw))));
+$allowLabel = $allowDomains ? implode(', ', $allowDomains) : '(none configured)';
+
+
 $fp = @fsockopen('localhost', 2500, $errno, $errstr, 10);
 if (!$fp) {
     $connectError = "$errstr ($errno)";
@@ -87,7 +92,7 @@ if (!$fp) {
 
     <?php if ($error): ?>
     <p class="note"><strong>Error:</strong> <?php echo htmlspecialchars($error); ?></p>
-    <p class="note">From address must use an allowed domain (currently <code>cyblance.com</code>).</p>
+    <p class="note">From address must use an allowed domain (currently <code><?php echo htmlspecialchars($allowLabel); ?></code>).</p>
     <?php endif; ?>
 
     <div class="actions">

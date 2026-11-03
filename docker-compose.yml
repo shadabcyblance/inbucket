@@ -1,0 +1,26 @@
+services:
+  inbucket:
+    build:
+      context: .
+      dockerfile: Dockerfile.with-form
+      args:
+        BASE_IMAGE: inbucket-allowed-domains:local
+    image: inbucket-with-form:latest
+    container_name: inbucket
+    ports:
+      - "9000:9000"   # Inbucket Web UI
+      - "2500:2500"   # SMTP
+      - "1100:1100"   # POP3
+      - "8080:8080"   # PHP form
+    environment:
+      INBUCKET_SMTP_ALLOWDOMAINS: cyblance.com
+      INBUCKET_LOGLEVEL: info
+      FORM_PORT: "8080"
+    volumes:
+      - inbucket-config:/config
+      - inbucket-storage:/storage
+    restart: unless-stopped
+
+volumes:
+  inbucket-config:
+  inbucket-storage:

@@ -1,0 +1,23 @@
+# Combined image: Inbucket + PHP send form
+ARG BASE_IMAGE=inbucket-allowed-domains:local
+FROM ${BASE_IMAGE}
+
+USER root
+RUN apk add --no-cache php83 php83-cli \
+  || apk add --no-cache php84 php84-cli \
+  || apk add --no-cache php82 php82-cli \
+  || apk add --no-cache php php-cli
+
+COPY etc/php-demo /opt/php-demo
+COPY etc/docker/defaults/start-inbucket-with-form.sh /start-inbucket-with-form.sh
+RUN chmod +x /start-inbucket-with-form.sh \
+  && sed -i 's/\r$//' /start-inbucket-with-form.sh
+
+ENV INBUCKET_SMTP_ALLOWDOMAINS=cyblance.com
+ENV FORM_PORT=8080
+
+# SMTP, Web UI, POP3, PHP form
+EXPOSE 2500 9000 1100 8080
+
+ENTRYPOINT ["/start-inbucket-with-form.sh"]
+CMD ["-logjson"]

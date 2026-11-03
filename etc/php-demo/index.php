@@ -1,3 +1,11 @@
+<?php
+$allowRaw = getenv('INBUCKET_SMTP_ALLOWDOMAINS') ?: 'cyblance.com';
+$allowDomains = array_values(array_filter(array_map('trim', explode(',', $allowRaw))));
+$allowLabel = $allowDomains ? implode(', ', $allowDomains) : '(none configured)';
+$primaryDomain = $allowDomains[0] ?? 'cyblance.com';
+$defaultFrom = 'sender@' . $primaryDomain;
+$defaultTo = 'worldclockmap@' . $primaryDomain;
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,16 +23,16 @@
   <p class="lede">Compose a test message and drop it straight into the local SMTP catcher.</p>
 
   <section class="panel">
-    <p class="meta">Allowed origin · <code>cyblance.com</code></p>
+    <p class="meta">Allowed origin · <code><?php echo htmlspecialchars($allowLabel); ?></code></p>
     <form action="send.php" method="post">
       <div class="field">
         <label for="from">From</label>
-        <input id="from" type="email" name="from" value="sender@cyblance.com" required>
+        <input id="from" type="email" name="from" value="<?php echo htmlspecialchars($defaultFrom); ?>" required>
       </div>
 
       <div class="field">
         <label for="to">To</label>
-        <input id="to" type="email" name="to" value="worldclockmap@cyblance.com" required>
+        <input id="to" type="email" name="to" value="<?php echo htmlspecialchars($defaultTo); ?>" required>
       </div>
 
       <div class="field">
@@ -34,7 +42,7 @@
 
       <div class="field">
         <label for="message">Message</label>
-        <textarea id="message" name="message" rows="8">Hello Cyblance!</textarea>
+        <textarea id="message" name="message" rows="8">Hello!</textarea>
       </div>
 
       <div class="actions">

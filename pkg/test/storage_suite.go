@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/mail"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,10 +43,14 @@ func StoreSuite(t *testing.T, factory StoreFactory) {
 		{"content", testContent, config.Storage{}},
 		{"delivery order", testDeliveryOrder, config.Storage{}},
 		{"latest", testLatest, config.Storage{}},
+		{"get not found", testGetNotFound, config.Storage{}},
 		{"naming", testNaming, config.Storage{}},
 		{"size", testSize, config.Storage{}},
 		{"seen", testSeen, config.Storage{}},
 		{"delete", testDelete, config.Storage{}},
+		{"delete latest", testDeleteLatest, config.Storage{}},
+		{"delete unknown", testDeleteUnknown, config.Storage{}},
+		{"delete latest concurrent", testDeleteLatestConcurrent, config.Storage{}},
 		{"purge", testPurge, config.Storage{}},
 		{"cap=10", testMsgCap, config.Storage{MailboxMsgCap: 10}},
 		{"cap=0", testNoMsgCap, config.Storage{MailboxMsgCap: 0}},
@@ -79,6 +85,7 @@ func testMetadata(s storeSuite) {
 	}
 	date := time.Now()
 	subject := "fantastic test subject line"
+	labels := []event.Label{{Name: "Urgent", Description: "X-Priority: 1", Color: "tomato"}, {Name: "Newsletter"}}
 	content := "doesn't matter"
 	delivery := &message.Delivery{
 		Meta: event.MessageMetadata{
@@ -89,6 +96,7 @@ func testMetadata(s storeSuite) {
 			Date:    date,
 			Subject: subject,
 			Seen:    false,
+			Labels:  labels,
 		},
 		Reader: strings.NewReader(content),
 	}
@@ -133,6 +141,9 @@ func testMetadata(s storeSuite) {
 	}
 	if sm.Seen() {
 		s.Errorf("got seen %v, want: false", sm.Seen())
+	}
+	if !reflect.DeepEqual(sm.Labels(), labels) {
+		s.Errorf("got labels %v, want: %v", sm.Labels(), labels)
 	}
 }
 
@@ -229,6 +240,18 @@ func testLatest(s storeSuite) {
 	want := "echo"
 	if got != want {
 		s.Errorf("Got subject %q, want %q", got, want)
+	}
+}
+
+// testGetNotFound confirms GetMessage reports ErrNotExist for an unknown id (with
+// messages present) and for `latest` in an empty mailbox, on every backend.
+func testGetNotFound(s storeSuite) {
+	DeliverToStore(s.T, s.store, "fred", "alpha", time.Now())
+	if _, err := s.store.GetMessage("fred", "does-not-exist"); err != storage.ErrNotExist {
+		s.Errorf("Got error %v, want %v", err, storage.ErrNotExist)
+	}
+	if _, err := s.store.GetMessage("empty", "latest"); err != storage.ErrNotExist {
+		s.Errorf("Got error %v, want %v", err, storage.ErrNotExist)
 	}
 }
 
@@ -348,6 +371,85 @@ func testDelete(s storeSuite) {
 			s.Errorf("Got subject %q, want %q", got, want)
 		}
 	}
+}
+
+// testDeleteLatest confirms that deleting the pseudo-id `latest` removes the most recent message,
+// mirroring GetMessage(mailbox, "latest").
+func testDeleteLatest(s storeSuite) {
+	mailbox := "fred"
+	subjects := []string{"alpha", "bravo", "charlie"}
+	for _, subj := range subjects {
+		DeliverToStore(s.T, s.store, mailbox, subj, time.Now())
+	}
+
+	// Deleting `latest` removes the most recent message ("charlie").
+	require.NoError(s, s.store.RemoveMessage(mailbox, "latest"))
+	msgs := GetAndCountMessages(s.T, s.store, mailbox, 2)
+	for i, want := range []string{"alpha", "bravo"} {
+		if got := msgs[i].Subject(); got != want {
+			s.Errorf("Got subject %q, want %q", got, want)
+		}
+	}
+
+	// Deleting `latest` again removes the new latest ("bravo").
+	require.NoError(s, s.store.RemoveMessage(mailbox, "latest"))
+	msgs = GetAndCountMessages(s.T, s.store, mailbox, 1)
+	if got := msgs[0].Subject(); got != "alpha" {
+		s.Errorf("Got subject %q, want %q", got, "alpha")
+	}
+
+	// The final delete removes the last message.
+	require.NoError(s, s.store.RemoveMessage(mailbox, "latest"))
+	GetAndCountMessages(s.T, s.store, mailbox, 0)
+
+	// Deleting `latest` from an empty mailbox reports ErrNotExist.
+	if err := s.store.RemoveMessage(mailbox, "latest"); err != storage.ErrNotExist {
+		s.Errorf("Got error %v, want %v", err, storage.ErrNotExist)
+	}
+}
+
+// testDeleteUnknown confirms deleting an unknown id reports ErrNotExist instead of silently
+// succeeding.
+func testDeleteUnknown(s storeSuite) {
+	mailbox := "fred"
+	DeliverToStore(s.T, s.store, mailbox, "alpha", time.Now())
+	if err := s.store.RemoveMessage(mailbox, "does-not-exist"); err != storage.ErrNotExist {
+		s.Errorf("Got error %v, want %v", err, storage.ErrNotExist)
+	}
+}
+
+// testDeleteLatestConcurrent confirms that concurrent deletions of the pseudo-id `latest` each
+// remove a distinct message, rather than racing to resolve and delete the same one.
+func testDeleteLatestConcurrent(s storeSuite) {
+	mailbox := "fred"
+	const count = 8
+	for i := range count {
+		DeliverToStore(s.T, s.store, mailbox, fmt.Sprintf("concurrent %v", i), time.Now())
+	}
+	GetAndCountMessages(s.T, s.store, mailbox, count)
+
+	// Collect errors via channel; FailNow must run on the test goroutine.
+	errs := make(chan error, count)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range count {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := s.store.RemoveMessage(mailbox, "latest"); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	close(start) // Release all goroutines at once.
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		s.Errorf("concurrent RemoveMessage(latest): %v", err)
+	}
+
+	GetAndCountMessages(s.T, s.store, mailbox, 0)
 }
 
 // testPurge makes sure mailboxes can be purged.

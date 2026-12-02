@@ -10,6 +10,7 @@ import (
 
 	"github.com/inbucket/inbucket/v3/pkg/config"
 	"github.com/inbucket/inbucket/v3/pkg/extension"
+	"github.com/inbucket/inbucket/v3/pkg/extension/event"
 )
 
 var (
@@ -27,6 +28,7 @@ var (
 type Store interface {
 	// AddMessage stores the message, message ID and Size will be ignored.
 	AddMessage(message Message) (id string, err error)
+	// GetMessage returns the specified message, or ErrNotExist if it does not exist.
 	GetMessage(mailbox, id string) (Message, error)
 	GetMessages(mailbox string) ([]Message, error)
 	MarkSeen(mailbox, id string) error
@@ -46,6 +48,7 @@ type Message interface {
 	Source() (io.ReadCloser, error)
 	Size() int64
 	Seen() bool
+	Labels() []event.Label
 }
 
 // FromConfig creates an instance of the Store based on the provided configuration.

@@ -3,6 +3,7 @@ package mem
 import (
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -73,6 +74,7 @@ func (s *Store) AddMessage(message storage.Message) (id string, err error) {
 		to:      message.To(),
 		date:    message.Date(),
 		subject: message.Subject(),
+		labels:  slices.Clone(message.Labels()),
 	}
 	s.withMailbox(message.Mailbox(), true, func(mb *mbox) {
 		// Generate message ID.
@@ -95,16 +97,16 @@ func (s *Store) AddMessage(message storage.Message) (id string, err error) {
 	return id, err
 }
 
-// GetMessage gets a mesage.
+// GetMessage gets a message, returning storage.ErrNotExist if it is not found.
 func (s *Store) GetMessage(mailbox, id string) (m storage.Message, err error) {
 	if id == "latest" {
-		ms, err := s.GetMessages(mailbox)
-		if err != nil {
-			return nil, err
+		ms, lerr := s.GetMessages(mailbox)
+		if lerr != nil {
+			return nil, lerr
 		}
 		count := len(ms)
 		if count == 0 {
-			return nil, nil
+			return nil, storage.ErrNotExist
 		}
 		return ms[count-1], nil
 	}
@@ -115,7 +117,10 @@ func (s *Store) GetMessage(mailbox, id string) (m storage.Message, err error) {
 			m = nil
 		}
 	})
-	return m, err
+	if m == nil {
+		return nil, storage.ErrNotExist
+	}
+	return m, nil
 }
 
 // GetMessages gets a list of messages.
@@ -187,10 +192,28 @@ func (s *Store) removeMessage(mailbox, id string) *Message {
 
 // RemoveMessage deletes a single message.
 func (s *Store) RemoveMessage(mailbox, id string) error {
-	m := s.removeMessage(mailbox, id)
-	if m != nil {
-		s.enforcerRemove(m)
+	var m *Message
+	s.withMailbox(mailbox, true, func(mb *mbox) {
+		if id == "latest" {
+			// Resolve the newest message under the same lock used to delete it;
+			// resolving separately would let concurrent callers pick the same id.
+			for _, msg := range mb.messages {
+				if m == nil || msg.index > m.index {
+					m = msg
+				}
+			}
+		} else {
+			m = mb.messages[id]
+		}
+		if m != nil {
+			delete(mb.messages, m.id)
+		}
+	})
+	if m == nil {
+		return storage.ErrNotExist
 	}
+	s.extHost.Events.AfterMessageDeleted.Emit(message.MakeMetadata(m))
+	s.enforcerRemove(m)
 	return nil
 }
 
